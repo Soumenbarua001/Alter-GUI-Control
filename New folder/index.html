@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Rover Control Dashboard</title>
+    <style>
+        body { 
+            margin: 0;
+            padding: 20px;
+            background: #1a1a1a;
+            color: white;
+            font-family: Arial, sans-serif;
+        }
+        .dashboard {
+            display: grid;
+            grid-template-columns: minmax(600px, 2fr) 1fr;
+            gap: 20px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        .camera-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            grid-template-rows: repeat(2, 1fr);
+            gap: 10px;
+            height: 500px;
+        }
+        .camera-feed {
+            background: #333;
+            padding: 8px;
+            border-radius: 5px;
+            position: relative;
+            aspect-ratio: 4/3;
+        }
+        .camera-feed video {
+            width: 100%;
+            height: 100%;
+            background: #222;
+            object-fit: cover;
+            border-radius: 3px;
+        }
+        .camera-label {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            background: rgba(0,0,0,0.7);
+            padding: 4px 8px;
+            border-radius: 3px;
+            font-size: 0.9em;
+            z-index: 1;
+        }
+        .rover-visualization {
+            background: #333;
+            padding: 20px;
+            border-radius: 5px;
+            height: 500px;
+        }
+        .rover-status {
+            margin-top: 20px;
+            background: #333;
+            padding: 20px;
+            border-radius: 5px;
+        }
+        .status-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+        }
+        .status-item {
+            background: #444;
+            padding: 10px;
+            border-radius: 3px;
+        }
+        .indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 5px;
+        }
+        .status-good { background: #4CAF50; }
+        .status-warning { background: #FFC107; }
+        .status-error { background: #F44336; }
+        .control-buttons {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .control-btn {
+            background: #444;
+            border: none;
+            color: white;
+            padding: 10px;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+        .control-btn:hover {
+            background: #555;
+        }
+        .emergency-btn {
+            background: #F44336;
+            grid-column: span 2;
+        }
+        .terminal-section {
+            grid-column: span 2;
+            background: #1d1f21;
+            border-radius: 5px;
+            margin-top: 20px;
+            padding: 15px;
+            font-family: 'Consolas', monospace;
+        }
+        
+        .terminal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        
+        .terminal-output {
+            background: #000;
+            padding: 15px;
+            border-radius: 3px;
+            height: 200px;
+            overflow-y: auto;
+            color: #00ff00;
+            font-size: 14px;
+        }
+        
+        .terminal-line {
+            margin: 5px 0;
+            line-height: 1.4;
+        }
+    </style>
+</head>
+<body>
+    <h1>Rover Control Dashboard</h1>
+    
+    <div class="dashboard">
+        <div class="camera-grid">
+            <div class="camera-feed">
+                <span class="camera-label">Front View</span>
+                <video id="camera1" autoplay playsinline></video>
+            </div>
+            <div class="camera-feed">
+                <span class="camera-label">Rear View</span>
+                <video id="camera2" autoplay playsinline></video>
+            </div>
+            <div class="camera-feed">
+                <span class="camera-label">Left View</span>
+                <video id="camera3" autoplay playsinline></video>
+            </div>
+            <div class="camera-feed">
+                <span class="camera-label">Right View</span>
+                <video id="camera4" autoplay playsinline></video>
+            </div>
+        </div>
+        
+        <div class="side-panel">
+            <div class="rover-visualization" id="rover-model">
+                <!-- Rover 3D visualization will be rendered here -->
+                <canvas id="rover-canvas"></canvas>
+            </div>
+            
+            <div class="rover-status">
+                <h3>System Status</h3>
+                <div class="status-grid">
+                    <div class="status-item">
+                        <span class="indicator status-good"></span>
+                        Battery: <span id="battery-level">95%</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="indicator status-good"></span>
+                        Motors: <span id="motor-status">Normal</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="indicator status-good"></span>
+                        Signal: <span id="signal-strength">Strong</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="indicator status-good"></span>
+                        Temperature: <span id="temperature">24°C</span>
+                    </div>
+                </div>
+                
+                <div class="control-buttons">
+                    <button class="control-btn" id="start-mission">Start Mission</button>
+                    <button class="control-btn" id="pause-mission">Pause</button>
+                    <button class="control-btn emergency-btn" id="emergency-stop">EMERGENCY STOP</button>
+                </div>
+            </div>
+        </div>
+        
+        <div class="terminal-section">
+            <div class="terminal-header">
+                <h3>Rover Terminal</h3>
+                <button class="control-btn" id="clear-terminal">Clear</button>
+            </div>
+            <div class="terminal-output" id="terminal-output">
+                <!-- Terminal output will be displayed here -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Camera initialization
+        async function initializeCameras() {
+            const cameras = ['camera1', 'camera2', 'camera3', 'camera4'];
+            
+            for(let cameraId of cameras) {
+                try {
+                    const video = document.getElementById(cameraId);
+                    const stream = await navigator.mediaDevices.getUserMedia({ 
+                        video: { 
+                            width: 640,
+                            height: 480
+                        } 
+                    });
+                    video.srcObject = stream;
+                } catch (err) {
+                    console.error(`Error accessing ${cameraId}:`, err);
+                }
+            }
+        }
+
+        // Terminal handling
+        const terminal = document.getElementById('terminal-output');
+        
+        function logToTerminal(message, type = 'info') {
+            const timestamp = new Date().toLocaleTimeString();
+            const line = document.createElement('div');
+            line.className = 'terminal-line';
+            line.innerHTML = `[${timestamp}] [${type.toUpperCase()}] ${message}`;
+            terminal.appendChild(line);
+            terminal.scrollTop = terminal.scrollHeight;
+        }
+        
+        // Modify existing event listeners to include terminal output
+        document.getElementById('start-mission').addEventListener('click', () => {
+            logToTerminal('Mission started', 'success');
+        });
+
+        document.getElementById('pause-mission').addEventListener('click', () => {
+            logToTerminal('Mission paused', 'warning');
+        });
+
+        document.getElementById('emergency-stop').addEventListener('click', () => {
+            logToTerminal('EMERGENCY STOP ACTIVATED', 'error');
+        });
+
+        document.getElementById('clear-terminal').addEventListener('click', () => {
+            terminal.innerHTML = '';
+            logToTerminal('Terminal cleared', 'info');
+        });
+
+        // Simulated rover status updates
+        function updateRoverStatus() {
+            const battery = Math.floor(Math.random() * (100 - 60) + 60);
+            const temp = Math.floor(Math.random() * (35 - 20) + 20);
+            
+            document.getElementById('battery-level').textContent = `${battery}%`;
+            document.getElementById('temperature').textContent = `${temp}°C`;
+            
+            if(battery < 20) {
+                logToTerminal(`Low battery alert: ${battery}%`, 'error');
+            } else if(battery < 40) {
+                logToTerminal(`Battery warning: ${battery}%`, 'warning');
+            }
+            
+            if(temp > 30) {
+                logToTerminal(`High temperature warning: ${temp}°C`, 'warning');
+            }
+            
+            updateStatusIndicators(battery, temp);
+        }
+
+        function updateStatusIndicators(battery, temp) {
+            const indicators = document.querySelectorAll('.indicator');
+            
+            // Battery status
+            if(battery < 20) {
+                indicators[0].className = 'indicator status-error';
+            } else if(battery < 40) {
+                indicators[0].className = 'indicator status-warning';
+            }
+            
+            // Temperature status
+            if(temp > 30) {
+                indicators[3].className = 'indicator status-warning';
+            }
+        }
+
+        // Event listeners for control buttons
+        document.getElementById('start-mission').addEventListener('click', () => {
+            console.log('Mission started');
+            appendTerminalLine('Mission started');
+        });
+
+        document.getElementById('pause-mission').addEventListener('click', () => {
+            console.log('Mission paused');
+            appendTerminalLine('Mission paused');
+        });
+
+        document.getElementById('emergency-stop').addEventListener('click', () => {
+            console.log('EMERGENCY STOP ACTIVATED');
+            appendTerminalLine('EMERGENCY STOP ACTIVATED');
+            // Add emergency stop logic here
+        });
+
+        document.getElementById('clear-terminal').addEventListener('click', () => {
+            document.getElementById('terminal-output').innerHTML = '';
+        });
+
+        // Append line to terminal output
+        function appendTerminalLine(line) {
+            const terminalOutput = document.getElementById('terminal-output');
+            terminalOutput.innerHTML += `<div class="terminal-line">${line}</div>`;
+            terminalOutput.scrollTop = terminalOutput.scrollHeight;
+        }
+
+        // Initialize dashboard
+        window.onload = () => {
+            initializeCameras();
+            setInterval(updateRoverStatus, 2000);
+        };
+    </script>
+</body>
+</html>
